@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TeamFit Final V3 Ultimate</title>
+<style>
+body{margin:0;background:#e9edf3;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#111}
+.phone{max-width:420px;margin:20px auto;background:white;min-height:90vh;border-radius:24px;overflow:hidden;box-shadow:0 0 25px rgba(0,0,0,.2)}
+header{background:#111;color:white;padding:18px;text-align:center}
+header h2{margin:0 0 6px}
+.screen{display:none;padding:16px;padding-bottom:80px}
+.active{display:block}
+input,button,select,textarea{width:100%;padding:12px;margin:6px 0;box-sizing:border-box;border-radius:8px;border:1px solid #ddd;font-size:15px}
+button{cursor:pointer;background:#111;color:white;border:none;font-weight:600}
+button.secondary{background:#f1f3f5;color:#111;border:1px solid #ddd}
+.card{background:#f7f7f7;border-radius:12px;padding:12px;margin:10px 0}
+nav{position:sticky;bottom:0;background:white;border-top:1px solid #ddd;display:flex;z-index:10}
+nav button{border:none;background:white;color:#111;padding:12px 6px;border-radius:0;font-size:13px}
+.chat{height:250px;overflow:auto;border:1px solid #ddd;padding:10px;border-radius:8px;background:#fafafa}
+.msg{margin:8px 0;line-height:1.4}
+.user{text-align:right}
+.badge{background:#dfe8ff;padding:4px 8px;border-radius:10px;display:inline-block;margin-bottom:4px}
+.xpbar{height:14px;background:#e5e7eb;border-radius:999px;overflow:hidden;margin:8px 0}
+.xpfill{height:100%;background:linear-gradient(90deg,#4f7cff,#35c26b);width:0%}
+.small{font-size:13px;color:#666}
+#map{width:100%;height:300px;border-radius:12px;background:#e5e7eb}
+.place-title{font-weight:700}
+.place-meta{font-size:13px;color:#555;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="phone">
+<header>
+<h2>TeamFit</h2>
+<div>AI 스포츠 매칭 플랫폼</div>
+</header>
+
+<div id="auth" class="screen active">
+<h3>로그인 / 회원가입</h3>
+<input id="username" placeholder="닉네임">
+<input id="password" type="password" placeholder="비밀번호">
+<button onclick="register()">회원가입</button>
+<button onclick="login()">로그인</button>
+<div id="authStatus" class="small"></div>
+</div>
+
+<div id="home" class="screen">
+<h3>홈</h3>
+<div class="card">
+<b>오늘의 추천</b><br>
+AI 추천 운동 확인 및 주변 참가자 찾기
+</div>
+<div class="card">
+<b id="homeLevel">Lv.1 Rookie</b><br>
+<span id="homeXp">XP: 0 / 100</span>
+<div class="xpbar"><div id="xpFill" class="xpfill"></div></div>
+<div class="small">운동 시간을 기록하면 1분당 1 XP를 획득합니다.</div>
+</div>
+<div class="card">
+<b>현재 위치</b><br>
+<span id="locationText">위치 확인 전</span>
+<button onclick="getLocation()">GPS 위치 찾기</button>
+</div>
+<div class="card">
+<b>카카오맵</b><br>
+<div id="map"></div>
+</div>
+<div class="card">
+<b>근처 운동장</b>
+<div id="grounds">GPS를 눌러주세요.</div>
+</div>
+</div>
+
+<div id="matching" class="screen">
+<h3>팀원 매칭</h3>
+<div id="matchList"></div>
+<input id="sport" placeholder="종목">
+<input id="players" type="number" placeholder="모집인원">
+<button onclick="createMatch()">경기 생성</button>
+</div>
+
+<div id="record" class="screen">
+<h3>운동 기록</h3>
+<input id="workoutName" placeholder="운동명">
+<input id="workoutTime" type="number" placeholder="운동시간(분)">
+<button onclick="saveWorkout()">기록 저장</button>
+<div id="records"></div>
+</div>
+
+<div id="stats" class="screen">
+<h3>운동 통계</h3>
+<div id="statsContent" class="card"></div>
+</div>
+
+<div id="achievements" class="screen">
+<h3>업적</h3>
+<div id="achievementContent" class="card"></div>
+</div>
+
+<div id="coach" class="screen">
+<h3>AI 코치</h3>
+<div class="chat" id="chat"></div>
+<input id="chatInput" placeholder="운동 질문 입력">
+<button onclick="sendChat()">질문하기</button>
+</div>
+
+<nav id="nav" style="display:none">
+<button onclick="show('home')">홈</button>
+<button onclick="show('matching')">매칭</button>
+<button onclick="show('record')">기록</button>
+<button onclick="show('stats')">통계</button>
+<button onclick="show('achievements')">업적</button>
+<button onclick="show('coach')">AI</button>
+</nav>
+</div>
+
+<script>
+let matches=[
+ {sport:'농구 3대3', current:5, max:6, author:'TeamFit', createdAt:'기본 매칭'},
+ {sport:'풋살', current:8, max:10, author:'TeamFit', createdAt:'기본 매칭'},
+ {sport:'배드민턴', current:3, max:4, author:'TeamFit', createdAt:'기본 매칭'}
+];
+let map=null;
+let currentMarker=null;
+let placeMarkers=[];
+
+function show(id){
+ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+ if(id==='stats'||id==='achievements'||id==='home') updateStats();
+}
+
+function register(){
+ const u=username.value.trim();
+ const p=password.value.trim();
+ if(!u||!p){alert('입력하세요');return;}
+ localStorage.setItem('user',JSON.stringify({u,p}));
+ authStatus.innerText='회원가입 완료';
+}
+
+function login(){
+ const data=JSON.parse(localStorage.getItem('user')||'{}');
+ if(username.value===data.u && password.value===data.p){
+  document.getElementById('nav').style.display='flex';
+  loadWorkouts();
+  updateStats();
+  show('home');
+ }else alert('로그인 실패');
+}
+
+function renderMatches(){
+ matchList.innerHTML='';
+ matches.forEach((m,i)=>{
+  matchList.innerHTML+=`<div class="card"><b>${m.sport}</b><br>현재 ${m.current}/${m.max}명<br><span class="small">작성자: ${m.author} · ${m.createdAt}</span><br><button onclick="joinMatch(${i})">참가</button></div>`;
+ });
+}
+
+function createMatch(){
+ const s=sport.value.trim();
+ const p=Number(players.value||0);
+ if(!s||!p){alert('종목과 모집인원을 입력하세요');return;}
+ const data=JSON.parse(localStorage.getItem('user')||'{}');
+ matches.push({sport:s,current:1,max:p,author:data.u||'사용자',createdAt:new Date().toLocaleString()});
+ sport.value=''; players.value='';
+ renderMatches();
+}
+
+function joinMatch(i){
+ if(matches[i].current>=matches[i].max){alert('모집이 마감되었습니다');return;}
+ matches[i].current++;
+ renderMatches();
+ alert('참가 신청 완료');
+}
+
+function saveWorkout(){
+ const name=workoutName.value.trim();
+ const time=Number(workoutTime.value||0);
+ if(!name||!time){alert('운동명과 운동시간을 입력하세요');return;}
+ const arr=JSON.parse(localStorage.getItem('workouts')||'[]');
+ arr.push({name,time,date:new Date().toLocaleString()});
+ localStorage.setItem('workouts',JSON.stringify(arr));
+ let xp=Number(localStorage.getItem('xp')||0);
+ xp+=time;
+ localStorage.setItem('xp',xp);
+ workoutName.value=''; workoutTime.value='';
+ loadWorkouts();
+ updateStats();
+ alert('운동 기록 저장 완료! +' + time + ' XP 획득');
+}
+
+function loadWorkouts(){
+ const arr=JSON.parse(localStorage.getItem('workouts')||'[]');
+ records.innerHTML='';
+ arr.slice().reverse().forEach(a=>{
+  records.innerHTML+=`<div class="card"><b>${a.name}</b> - ${a.time}분<br><span class="small">${a.date||''}</span></div>`;
+ });
+}
+
+function getLevelInfo(xp){
+ if(xp>=1000) return {name:'Lv.5 Elite',base:1000,next:1000};
+ if(xp>=500) return {name:'Lv.4 Athlete',base:500,next:1000};
+ if(xp>=250) return {name:'Lv.3 Challenger',base:250,next:500};
+ if(xp>=100) return {name:'Lv.2 Amateur',base:100,next:250};
+ return {name:'Lv.1 Rookie',base:0,next:100};
+}
+
+function updateStats(){
+ const arr=JSON.parse(localStorage.getItem('workouts')||'[]');
+ const xp=Number(localStorage.getItem('xp')||0);
+ const total=arr.reduce((s,a)=>s+Number(a.time||0),0);
+ const avg=arr.length?Math.round(total/arr.length):0;
+ const kcal=Math.round(total*6);
+ const lv=getLevelInfo(xp);
+ const percent=lv.next===lv.base?100:Math.min(100,Math.round((xp-lv.base)/(lv.next-lv.base)*100));
+ if(homeLevel) homeLevel.innerText=lv.name;
+ if(homeXp) homeXp.innerText=lv.next===lv.base?`XP: ${xp}`:`XP: ${xp} / ${lv.next}`;
+ if(xpFill) xpFill.style.width=percent+'%';
+ if(statsContent){
+  statsContent.innerHTML=`<b>${lv.name}</b><br>XP: ${xp}<br><br>총 운동 횟수: ${arr.length}회<br>총 운동 시간: ${total}분<br>평균 운동 시간: ${avg}분<br>예상 칼로리: ${kcal} kcal`;
+ }
+ const ach=[];
+ if(arr.length>=1) ach.push('🏅 첫 운동');
+ if(arr.length>=5) ach.push('🏅 운동 5회');
+ if(arr.length>=10) ach.push('🏅 운동 10회');
+ if(total>=500) ach.push('🏅 총 500분 운동');
+ if(achievementContent) achievementContent.innerHTML=ach.length?ach.join('<br>'):'아직 획득한 업적이 없습니다.';
+}
+
+function sendChat(){
+ const q=chatInput.value.trim();
+ if(!q)return;
+ chat.innerHTML+=`<div class='msg user'>${q}</div>`;
+ let a='주 3~4회 꾸준한 운동을 추천합니다.';
+ if(q.includes('다이어트')) a='러닝, 인터벌 트레이닝, 식단 관리를 병행하세요.';
+ else if(q.includes('근육')) a='웨이트 트레이닝과 충분한 단백질 섭취가 중요합니다.';
+ else if(q.includes('벌크업')) a='칼로리 흑자 식단과 복합 웨이트 운동을 추천합니다.';
+ else if(q.includes('단백질')) a='체중 1kg당 1.6~2.2g 정도를 목표로 해보세요.';
+ else if(q.includes('축구')) a='하체 근력, 스프린트, 유산소 훈련을 병행하세요.';
+ else if(q.includes('농구')) a='점프력 향상과 코어 강화 운동이 도움이 됩니다.';
+ else if(q.includes('풋살')) a='순간 가속 훈련과 민첩성 훈련을 추천합니다.';
+ else if(q.includes('러닝')) a='초보자는 주 3회, 20~30분부터 시작하세요.';
+ else if(q.includes('스트레칭')) a='운동 전 동적 스트레칭, 운동 후 정적 스트레칭이 좋습니다.';
+ chat.innerHTML+=`<div class='msg'><span class='badge'>AI 코치</span><br>${a}</div>`;
+ chat.scrollTop=chat.scrollHeight;
+ chatInput.value='';
+}
+
+function initMap(lat,lng){
+ const container=document.getElementById('map');
+ if(!container||!window.kakao||!kakao.maps) return;
+ const pos=new kakao.maps.LatLng(lat,lng);
+ map=new kakao.maps.Map(container,{center:pos,level:4});
+ currentMarker=new kakao.maps.Marker({position:pos,map:map});
+}
+
+function clearPlaceMarkers(){
+ placeMarkers.forEach(m=>m.setMap(null));
+ placeMarkers=[];
+}
+
+function getDistance(lat1,lng1,lat2,lng2){
+ const R=6371;
+ const dLat=(lat2-lat1)*Math.PI/180;
+ const dLng=(lng2-lng1)*Math.PI/180;
+ const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+ return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function searchSportsPlaces(lat,lng){
+ if(!window.kakao||!kakao.maps||!kakao.maps.services){
+  grounds.innerHTML=`<div class='card'>근처 풋살장 (1.2km)</div><div class='card'>근처 농구장 (0.8km)</div><div class='card'>근처 배드민턴장 (2.1km)</div>`;
+  return;
+ }
+ const ps=new kakao.maps.services.Places();
+ const keywords=['체육관','헬스장','풋살장','농구장','축구장','운동장'];
+ const center=new kakao.maps.LatLng(lat,lng);
+ let results=[];
+ let done=0;
+ clearPlaceMarkers();
+ keywords.forEach(k=>{
+  ps.keywordSearch(k,(data,status)=>{
+   done++;
+   if(status===kakao.maps.services.Status.OK){
+    data.slice(0,4).forEach(p=>{
+     const d=getDistance(lat,lng,Number(p.y),Number(p.x));
+     results.push({name:p.place_name,address:p.road_address_name||p.address_name,lat:Number(p.y),lng:Number(p.x),distance:d,keyword:k});
+    });
+   }
+   if(done===keywords.length){
+    const unique=[];
+    const seen=new Set();
+    results.sort((a,b)=>a.distance-b.distance).forEach(r=>{if(!seen.has(r.name)){seen.add(r.name);unique.push(r);}});
+    grounds.innerHTML=unique.length?'':'주변 운동시설을 찾지 못했습니다.';
+    unique.slice(0,8).forEach(r=>{
+     grounds.innerHTML+=`<div class='card'><div class='place-title'>${r.name}</div><div class='place-meta'>${r.keyword} · ${r.distance.toFixed(1)}km<br>${r.address||''}</div></div>`;
+     if(map){
+      const marker=new kakao.maps.Marker({position:new kakao.maps.LatLng(r.lat,r.lng),map:map});
+      placeMarkers.push(marker);
+     }
+    });
+   }
+  },{location:center,radius:3000});
+ });
+}
+
+function getLocation(){
+ if(!navigator.geolocation){locationText.innerText='GPS 미지원';return;}
+ navigator.geolocation.getCurrentPosition(pos=>{
+  const lat=pos.coords.latitude;
+  const lng=pos.coords.longitude;
+  locationText.innerText=lat.toFixed(4)+', '+lng.toFixed(4);
+  initMap(lat,lng);
+  searchSportsPlaces(lat,lng);
+ },()=>{alert('위치 권한을 허용해야 GPS를 사용할 수 있습니다.');});
+}
+
+renderMatches();
+loadWorkouts();
+updateStats();
+</script>
+<script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=20befa87ba550a0689cc29ca9a3b0586&libraries=services"></script>
+</body>
+</html>
